@@ -1,17 +1,29 @@
 name: Release
 
-# Publica uma versão sempre que uma tag vX.Y.Z é enviada.
+# Publica uma versão pelo botão "Run workflow" (aba Actions) ou ao receber uma tag vX.Y.Z.
 on:
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: "Versão a publicar, no formato v2.0.0"
+        required: true
+        default: "v2.0.0"
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 
 permissions:
   contents: write
 
+env:
+  VERSAO: ${{ inputs.versao || github.ref_name }}
+
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
+      - name: Conferir a versão
+        run: |
+          [[ "$VERSAO" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Use o formato v2.0.0"; exit 1; }
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
@@ -21,7 +33,7 @@ jobs:
         run: go vet . && GOOS=windows go vet . && go test .
       - name: Compilar
         run: |
-          v="${GITHUB_REF_NAME#v}.0"
+          v="${VERSAO#v}.0"
           go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --out rsrc --arch amd64 --file-version "$v" --product-version "$v"
           mkdir dist
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o "dist/FBT Input Control.exe" .
@@ -34,5 +46,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" FBT-Input-Control.zip FBT-Input-Control.zip.sha256 \
-            --verify-tag --title "FBT Input Control $GITHUB_REF_NAME" --notes-file NOTAS.md
+          gh release create "$VERSAO" FBT-Input-Control.zip FBT-Input-Control.zip.sha256 \
+            --target "$GITHUB_SHA" --title "FBT Input Control $VERSAO" --notes-file NOTAS.md

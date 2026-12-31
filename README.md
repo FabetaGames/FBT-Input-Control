@@ -41,7 +41,7 @@ Teclado, mouse, pausa e bandeja foram testados no Wine. A leitura dos controles 
 
 ## Desenvolvimento
 
-Para usar, baixe o zip pronto; não é preciso compilar. Para publicar uma versão, atualize o `NOTAS.md` e envie uma tag `vX.Y.Z`: o GitHub testa, compila e publica o zip sozinho.
+Para usar, baixe o zip pronto; não é preciso compilar. Para publicar uma versão, atualize o `NOTAS.md`, abra *Actions → Release → Run workflow* e informe a versão (ou envie uma tag `vX.Y.Z`). O GitHub testa, compila e publica o zip sozinho.
 
 Para compilar à mão, com o [Go](https://go.dev/dl/) 1.24 ou mais novo, no Windows:
 
