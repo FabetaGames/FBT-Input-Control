@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FBT Input Control</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#11131a;color:#e4e7ef;font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1060px;margin:0 auto;padding:28px 20px 60px}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:20px}
+h1{font-size:24px;margin:0;margin-right:auto}h2{font-size:16px;margin:0 0 10px}
+section{border-top:1px solid #2a2e3b;padding:22px 0}
+button,select,input[type=number]{font:inherit;color:inherit;background:#20242f;border:1px solid #3a4050;border-radius:8px;padding:7px 12px}
+button{cursor:pointer}button:hover{background:#2a2f3d}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
+button.stop{background:#b4232a;border-color:#b4232a}
+.dim{color:#a0a7b8}.url{display:flex;gap:10px;align-items:center;margin:6px 0;flex-wrap:wrap}
+code{font:600 17px Consolas,monospace;background:#0a0c11;border-radius:8px;padding:8px 12px;user-select:all;overflow-wrap:anywhere}
+iframe{width:100%;height:330px;border:0;border-radius:12px;background:#3d4759}
+form{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+label{display:block}label>span{display:block;color:#a0a7b8;font-size:13px;margin-bottom:4px}select{width:100%}
+.checks label{display:flex;gap:8px;align-items:center}
+input[type=color]{width:64px;height:36px;padding:2px;background:#20242f;border:1px solid #3a4050;border-radius:8px}
+ul{margin:0;padding-left:20px}#warn{background:#5a1a1e;border-radius:8px;padding:10px 14px;margin-bottom:16px}
+</style></head><body><main>
+<header><h1>FBT Input Control</h1><button id="pause" type="button">Pausar</button></header>
+<div id="warn" role="status" hidden></div>
+<iframe id="pv" title="Prévia da animação"></iframe>
+<p class="dim" id="status">Carregando…</p>
+<section><h2>Endereço para o OBS do PC de stream</h2>
+ <div id="urls"></div>
+ <p class="dim">No OBS: Fontes → + → Navegador → cole em URL. Largura 1000, altura 400. Quer posicionar as peças separadas? Crie uma fonte para cada, com <b>/teclado</b>, <b>/mouse</b> ou <b>/controle</b> no fim do endereço.</p>
+ <p class="dim">Não divulgue este endereço: quem estiver na sua rede e tiver o código vê suas teclas.</p></section>
+<section><h2>Aparência</h2>
+<form id="f">
+ <div class="checks"><label><input type="checkbox" name="keyboard"> Teclado</label><label><input type="checkbox" name="mouse"> Mouse</label><label><input type="checkbox" name="pad"> Controle</label></div>
+ <label><span>Teclas mostradas</span><select name="layout"><option value="wasd">Só o essencial (WASD)</option><option value="esquerda">Metade esquerda</option><option value="completo">Completo ABNT2</option><option value="completo-us">Completo US</option></select></label>
+ <label><span>Modelo do controle</span><select name="skin"><option value="auto">Automático</option><option value="xbox">Xbox</option><option value="ps5">PS5</option><option value="switch">Switch Pro</option></select></label>
+ <label><span>Cor do controle (Xbox e PS5)</span><select name="shell"><option value="original">Original de fábrica</option><option value="preto">Preto</option><option value="branco">Branco</option></select></label>
+ <label><span>Cor do mouse</span><select name="mouseColor"><option value="cinza">Cinza</option><option value="preto">Preto</option><option value="branco">Branco</option></select></label>
+ <label><span>Tema do teclado</span><select name="theme"><option value="escuro">Escuro</option><option value="claro">Claro</option><option value="vidro">Vidro (transparente)</option></select></label>
+ <label><span>Cor ao apertar</span><input type="color" name="accent"></label>
+ <label><span>Atraso em ms (se a animação sair antes da imagem)</span><input type="number" name="delay" min="0" max="3000" step="10"></label>
+</form>
+<p class="dim" id="full" hidden>No teclado completo, tudo que você digitar aparece na live, inclusive senhas. Pause com Ctrl+Shift+F12 antes de digitar algo privado.</p></section>
+</main><script>
+"use strict";
+const $=id=>document.getElementById(id),f=$("f");let filled=false,shown="";
+const names={xbox:"Xbox",ps4:"PS4",ps5:"PS5",switch:"Switch Pro"};
+const warn=t=>{$("warn").hidden=!t;$("warn").textContent=t||""};
+async function call(path,body){
+  const r=await fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  if(!r.ok)throw Error(await r.text());return r.json();
+}
+function render(s){
+  const c=s.config,st=s.status;
+  if(!filled){filled=true;for(const e of f.elements)e.type==="checkbox"?e.checked=c[e.name]:e.value=c[e.name];$("pv").src="/o/"+c.token}
+  $("full").hidden=!c.layout.startsWith("completo")||!c.keyboard;
+  $("pause").textContent=st.paused?"Retomar":"Pausar";$("pause").className=st.paused?"stop":"";
+  warn(st.paused?"Pausado: nada está sendo transmitido. Ctrl+Shift+F12 retoma.":"");
+  const urls=s.urls.join();
+  if(urls!==shown||!urls){shown=urls;$("urls").replaceChildren(...(s.urls.length?s.urls.map((u,i)=>{
+    const d=document.createElement("div");d.className="url";
+    const code=document.createElement("code");code.textContent=u;
+    const b=document.createElement("button");b.type="button";b.textContent="Copiar";
+    b.onclick=async()=>{await navigator.clipboard.writeText(u);b.textContent="Copiado";setTimeout(()=>b.textContent="Copiar",1500)};
+    d.append(code,b);if(i){const n=document.createElement("span");n.className="dim";n.textContent="se o primeiro não funcionar";d.append(n)}return d})
+    :[Object.assign(document.createElement("p"),{textContent:"Nenhuma rede local encontrada. Conecte este PC ao mesmo roteador do PC de stream."})]))}
+  const pads=st.pads.map(p=>names[p]||p).join(", ")||"nenhum detectado";
+  $("status").textContent=`Teclado: ${st.keyboard?"recebendo":"parado"} · Mouse: ${st.mouse?"recebendo":"parado"} · Controle: ${pads} · OBS: ${s.clients.length?"conectado ("+s.clients.join(", ")+")":"ainda não conectado"}`;
+}
+const safe=async p=>{try{render(await p)}catch(e){warn(e instanceof TypeError?"O FBT Input Control foi fechado. Abra o programa de novo.":e.message)}};
+f.addEventListener("change",()=>{const c={};for(const e of f.elements)c[e.name]=e.type==="checkbox"?e.checked:e.type==="number"?Math.round(+e.value)||0:e.value;safe(call("/api/config",c))});
+f.addEventListener("submit",e=>e.preventDefault());
+$("pause").onclick=()=>safe(call("/api/pause",{}));
+safe(call("/api/state"));setInterval(()=>safe(call("/api/state")),1000);
+</script></body></html>

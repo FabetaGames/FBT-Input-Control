@@ -1,0 +1,71 @@
+FBT INPUT CONTROL - teclado, mouse e controle do PC de jogos no OBS do PC de stream
+===========================================================================
+
+O programa roda só no PC de JOGOS. No PC de STREAM não se instala nada.
+Os dois PCs precisam estar na mesma rede (mesmo roteador; cabo é melhor).
+
+NO PC DE JOGOS
+ 1. Abra o FBT Input Control.exe. O executável não é assinado, então o Windows pode
+    mostrar "O Windows protegeu o computador": Mais informações > Executar
+    assim mesmo.
+ 2. Na pergunta do Firewall, permita em redes PRIVADAS.
+ 3. O programa fica na bandeja, ao lado do relógio (pode estar na setinha ^).
+    Na primeira vez o painel abre sozinho no navegador; depois, clique no
+    ícone. Escolha o visual e anote o endereço
+    (ex.: http://192.168.0.10:7331/o/k7f2m9ab).
+ Botão direito no ícone: abrir painel, copiar endereço, pausar e sair.
+ Ícone ciano = transmitindo. Ícone laranja = pausado.
+
+NO PC DE STREAM
+ 4. OBS > Fontes > + > Navegador. Cole o endereço em URL.
+    Largura 1000, altura 400. O fundo já é transparente.
+ 5. Marque "Atualizar navegador quando a cena se tornar ativa".
+
+Mudanças no painel aparecem no OBS na hora.
+Para posicionar as peças separadamente, crie uma fonte para cada endereço:
+    .../teclado      .../mouse      .../controle
+
+A ANIMAÇÃO SAI ANTES DA IMAGEM DO JOGO?
+ A placa de captura atrasa o vídeo. Aumente o "Atraso em ms" no painel
+ (comece com 80) até casar.
+
+SENHAS
+ O que aparece na animação aparece na live. Aperte Ctrl+Shift+F12 para pausar
+ antes de digitar algo privado, e de novo para retomar. Só as teclas do layout
+ escolhido saem do PC de jogos. O tráfego na sua rede não é criptografado:
+ não use em rede pública.
+
+CONTROLES
+ Xbox e compatíveis (XInput), PS5 (DualSense), PS4 (DualShock 4), Switch Pro.
+ Joy-Con avulso e Switch 2 Pro não são lidos diretamente.
+ Se um programa como o DS4Windows transformar seu controle em Xbox, escolha o
+ modelo certo em "Modelo do controle".
+
+MOUSE
+ O botão de DPI (e o de modo da roda) age dentro do próprio mouse e não chega ao
+ Windows, por isso não acende. Se no G HUB os botões laterais viraram teclas,
+ eles aparecem no teclado, não no mouse.
+
+PROBLEMAS
+ * OBS em branco: abra o FBT Input Control antes, depois clique em "Atualizar" na fonte.
+   Teste o mesmo endereço no navegador do PC de stream. Se não abrir, é o
+   Firewall ou a rede marcada como "Pública" no PC de jogos (mude p/ Privada).
+ * Funciona fora do jogo e para dentro dele: o jogo roda como administrador.
+   Execute o FBT Input Control como administrador também.
+ * O endereço mudou: o roteador trocou o IP. Reserve o IP do PC de jogos nas
+   configurações do roteador (DHCP).
+ * Porta ocupada: rode "FBT Input Control.exe" -port 7400
+ * Posicionar no OBS sem jogar: saia do programa e rode
+   "FBT Input Control.exe" -demo
+
+ANTI-CHEAT
+ O programa usa a leitura padrão do Windows (Raw Input / XInput), sem hooks, sem
+ injeção e sem tocar no jogo. Mesmo assim, nenhum anti-cheat o aprovou
+ oficialmente; confira as regras do seu jogo se houver campeonato envolvido.
+
+COMPILAR (opcional, com Go instalado): build.bat
+
+CRÉDITOS
+ Desenhos dos controles baseados no Gamepad Asset Pack, de Al. Lopez (AL2009man),
+ licença MIT (texto em LICENCA-CONTROLES.txt). Xbox, PlayStation e Nintendo Switch
+ são marcas de seus donos; este programa não tem ligação com eles.
