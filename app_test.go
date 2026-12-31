@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -241,5 +242,37 @@ func TestConfigMigration(t *testing.T) {
 	saveConfig(path, c)
 	if _, first = loadConfig(path); first {
 		t.Error("segunda execução tratada como primeira")
+	}
+}
+
+func TestWebSocket(t *testing.T) {
+	h := newHub(defaultConfig())
+	srv := httptest.NewServer(newServer(h, filepath.Join(t.TempDir(), "c.json")).Handler())
+	defer srv.Close()
+	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(3 * time.Second))
+	// chave e resposta do exemplo da RFC 6455
+	fmt.Fprintf(conn, "GET /o/%s/events HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n", h.Config().Token)
+	h.Key(0x11, true)
+	var got []byte
+	buf := make([]byte, 4096)
+	for !strings.Contains(string(got), `"k":[17]`) {
+		n, err := conn.Read(buf)
+		if err != nil {
+			t.Fatalf("%v; recebido: %q", err, got)
+		}
+		got = append(got, buf[:n]...)
+	}
+	if !strings.Contains(string(got), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") {
+		t.Errorf("handshake: %q", got)
+	}
+	for _, n := range []int{5, 125, 126, 65535, 65536} {
+		if f, head := wsFrame(make([]byte, n)), map[bool]int{true: 2, false: 4}[n < 126]; n < 65536 && len(f) != n+head || n == 65536 && len(f) != n+10 {
+			t.Errorf("quadro de %d: %d bytes", n, len(f))
+		}
 	}
 }

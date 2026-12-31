@@ -2,10 +2,15 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha1"
+	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"sort"
@@ -154,8 +159,55 @@ func (s *Server) rememberPad() {
 	}
 }
 
-// events transmite os estados por Server-Sent Events, só quando algo muda.
+// webVersion muda quando os arquivos da animação mudam; a página aberta no OBS
+// se recarrega sozinha ao notar a diferença.
+var webVersion = func() string {
+	h := sha256.New()
+	fs.WalkDir(webFS, ".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			b, _ := webFS.ReadFile(p)
+			h.Write(b)
+		}
+		return nil
+	})
+	return fmt.Sprintf("%x", h.Sum(nil)[:6])
+}()
+
+// wsFrame monta uma mensagem de texto WebSocket (servidor -> navegador, sem máscara).
+func wsFrame(data []byte) []byte {
+	n := len(data)
+	out := make([]byte, 0, n+10)
+	switch {
+	case n < 126:
+		out = append(out, 0x81, byte(n))
+	case n < 1<<16:
+		out = append(out, 0x81, 126, byte(n>>8), byte(n))
+	default:
+		out = binary.BigEndian.AppendUint64(append(out, 0x81, 127), uint64(n))
+	}
+	return append(out, data...)
+}
+
+// events transmite os estados, só quando algo muda. Usa WebSocket porque o
+// navegador limita as outras conexões a 6 por endereço: com várias abas do painel
+// ou fontes no OBS, o resto da página parava de carregar.
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	key := r.Header.Get("Sec-WebSocket-Key")
+	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") || key == "" {
+		http.Error(w, "websocket", http.StatusUpgradeRequired)
+		return
+	}
+	conn, _, err := http.NewResponseController(w).Hijack()
+	if err != nil {
+		http.Error(w, "websocket", http.StatusInternalServerError)
+		return
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Time{})
+	sum := sha1.Sum([]byte(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+	fmt.Fprintf(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n",
+		base64.StdEncoding.EncodeToString(sum[:]))
+
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
 	if !isLoopback(ip) {
 		s.mu.Lock()
@@ -169,44 +221,48 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			s.mu.Unlock()
 		}()
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-store")
-	rc := http.NewResponseController(w)
+	// A página nunca envia nada: qualquer byte é o aviso de fechamento.
+	gone := make(chan struct{})
+	go func() {
+		conn.Read(make([]byte, 1))
+		close(gone)
+	}()
+
 	view := r.URL.Query().Get("view")
-	send := func(event string, data []byte) bool {
-		rc.SetWriteDeadline(time.Now().Add(5 * time.Second))
-		if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, data); err != nil {
-			return false
-		}
-		return rc.Flush() == nil
+	send := func(event string, data any) bool {
+		b, _ := json.Marshal(map[string]any{"e": event, "d": data})
+		conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		_, err := conn.Write(wsFrame(b))
+		return err == nil
+	}
+	if !send("version", webVersion) {
+		return
 	}
 	var lastLook Look
 	var last []byte
-	var lastSend time.Time
+	lastSend := time.Now()
 	tick := time.NewTicker(8 * time.Millisecond)
 	defer tick.Stop()
 	for {
 		if look := s.hub.Look(view); look != lastLook {
 			lastLook = look
-			b, _ := json.Marshal(look)
-			if !send("look", b) {
+			if !send("look", look) {
 				return
 			}
 		}
 		if b, _ := json.Marshal(s.hub.Frame(view)); !bytes.Equal(b, last) {
-			last = b
-			lastSend = time.Now()
-			if !send("f", b) {
+			last, lastSend = b, time.Now()
+			if !send("f", json.RawMessage(b)) {
 				return
 			}
 		} else if time.Since(lastSend) > 2*time.Second { // sinal de vida
 			lastSend = time.Now()
-			if !send("ping", []byte("1")) {
+			if !send("ping", 1) {
 				return
 			}
 		}
 		select {
-		case <-r.Context().Done():
+		case <-gone:
 			return
 		case <-tick.C:
 		}

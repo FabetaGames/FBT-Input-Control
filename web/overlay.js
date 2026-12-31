@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const parts = location.pathname.split("/");           // /o/<código>[/visão]
 const view = parts[3] || "tudo";
-const events = `/o/${parts[2]}/events?view=${view}`;
+const events = `ws://${location.host}/o/${parts[2]}/events?view=${view}`;
 let look = null, layouts = null, builtPad = "", builtKb = "", lastPad = null;
 const keyEls = new Map();
 
@@ -103,8 +103,12 @@ function padFile(kind) {
 async function buildPad(name) {
   if (wanted === name) return;
   wanted = name;
-  try { art[name] = art[name] || await (await fetch(`/pads/${name}.svg`)).text(); }
-  catch { if (wanted === name) wanted = ""; return; }
+  try {
+    if (!art[name]) { const r = await fetch(`/pads/${name}.svg`); if (!r.ok) throw r; art[name] = await r.text(); }
+  } catch {                                                        // tenta de novo até conseguir
+    setTimeout(() => { if (wanted === name) { wanted = ""; drawPad(lastPad); } }, 1500);
+    return;
+  }
   if (wanted !== name) return;                                   // trocaram de modelo enquanto carregava
   builtPad = name; $("pad").innerHTML = art[name];
   padEls = [...$("pad").querySelectorAll("[data-b]")];
@@ -197,18 +201,24 @@ function fit() {
 addEventListener("resize", fit);
 
 // ---------- conexão ----------
-let es, alive = 0, lastFrame = null;
-function connect() {
-  if (es) es.close();
-  alive = Date.now();
-  es = new EventSource(events);
-  const beat = f => e => { alive = Date.now(); $("stage").classList.remove("off"); f && f(JSON.parse(e.data)); };
-  es.addEventListener("look", beat(l => { setLook(l); if (lastFrame) draw(lastFrame); }));
-  es.addEventListener("f", beat(f => {
+let es, alive = 0, lastFrame = null, version = "";
+const on = {
+  version(v) { if (version && v !== version) location.reload(); version = v; },   // o programa foi atualizado
+  look(l) { setLook(l); if (lastFrame) draw(lastFrame); },
+  f(f) {
     const show = () => { lastFrame = f; draw(f); };
     look && look.delay ? setTimeout(show, look.delay) : show();
-  }));
-  es.addEventListener("ping", beat());
+  },
+  ping() {},
+};
+function connect() {
+  if (es) { es.onmessage = null; es.close(); }
+  alive = Date.now();
+  es = new WebSocket(events);
+  es.onmessage = m => {
+    alive = Date.now(); $("stage").classList.remove("off");
+    const { e, d } = JSON.parse(m.data); on[e](d);
+  };
 }
 // Se o PC de jogos sumir, solta tudo, esmaece e fica tentando voltar sozinho.
 setInterval(() => {
