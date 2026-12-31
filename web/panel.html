@@ -29,7 +29,7 @@ ul{margin:0;padding-left:20px}#warn{background:#5a1a1e;border-radius:8px;padding
  <p class="dim">Não divulgue este endereço: quem estiver na sua rede e tiver o código vê suas teclas.</p></section>
 <section><h2>Aparência</h2>
 <form id="f">
- <div class="checks"><label><input type="checkbox" name="keyboard"> Teclado</label><label><input type="checkbox" name="mouse"> Mouse</label><label><input type="checkbox" name="pad"> Controle</label></div>
+ <div class="checks"><label><input type="checkbox" name="keyboard"> Teclado</label><label><input type="checkbox" name="mouse"> Mouse</label><label><input type="checkbox" name="pad"> Controle</label><label><input type="checkbox" name="padHide"> Esconder o controle quando estiver desligado</label></div>
  <label><span>Teclas mostradas</span><select name="layout"><option value="wasd">Só o essencial (WASD)</option><option value="esquerda">Metade esquerda</option><option value="completo">Completo ABNT2</option><option value="completo-us">Completo US</option></select></label>
  <label><span>Modelo do controle</span><select name="skin"><option value="auto">Automático</option><option value="xbox">Xbox</option><option value="ps5">PS5</option><option value="switch">Switch Pro</option></select></label>
  <label><span>Cor do controle (Xbox e PS5)</span><select name="shell"><option value="original">Original de fábrica</option><option value="preto">Preto</option><option value="branco">Branco</option></select></label>
@@ -50,7 +50,8 @@ async function call(path,body){
 }
 function render(s){
   const c=s.config,st=s.status;
-  if(!filled){filled=true;for(const e of f.elements)e.type==="checkbox"?e.checked=c[e.name]:e.value=c[e.name];$("pv").src="/o/"+c.token}
+  for(const e of f.elements)if(!filled||e!==document.activeElement||e.type==="checkbox")e.type==="checkbox"?e.checked=c[e.name]:e.value=c[e.name];
+  if(!filled){filled=true;$("pv").src="/o/"+c.token}
   $("full").hidden=!c.layout.startsWith("completo")||!c.keyboard;
   $("pause").textContent=st.paused?"Retomar":"Pausar";$("pause").className=st.paused?"stop":"";
   warn(st.paused?"Pausado: nada está sendo transmitido. Ctrl+Shift+F12 retoma.":"");
@@ -65,9 +66,11 @@ function render(s){
   const pads=st.pads.map(p=>names[p]||p).join(", ")||"nenhum detectado";
   $("status").textContent=`Teclado: ${st.keyboard?"recebendo":"parado"} · Mouse: ${st.mouse?"recebendo":"parado"} · Controle: ${pads} · OBS: ${s.clients.length?"conectado ("+s.clients.join(", ")+")":"ainda não conectado"}`;
 }
-const safe=async p=>{try{render(await p)}catch(e){warn(e instanceof TypeError?"O FBT Input Control foi fechado. Abra o programa de novo.":e.message)}};
-f.addEventListener("change",()=>{const c={};for(const e of f.elements)c[e.name]=e.type==="checkbox"?e.checked:e.type==="number"?Math.round(+e.value)||0:e.value;safe(call("/api/config",c))});
+let turn=0; // descarta respostas que saíram antes da última mudança
+const safe=async(path,body)=>{const mine=body===undefined?turn:++turn;try{const s=await call(path,body);if(mine===turn)render(s)}catch(e){warn(e instanceof TypeError?"O FBT Input Control foi fechado. Abra o programa de novo.":e.message)}};
+// Envia só o campo mudado: outra aba do painel aberta não desfaz o resto.
+f.addEventListener("change",({target:e})=>safe("/api/config",{[e.name]:e.type==="checkbox"?e.checked:e.type==="number"?Math.round(+e.value)||0:e.value}));
 f.addEventListener("submit",e=>e.preventDefault());
-$("pause").onclick=()=>safe(call("/api/pause",{}));
-safe(call("/api/state"));setInterval(()=>safe(call("/api/state")),1000);
+$("pause").onclick=()=>safe("/api/pause",{});
+safe("/api/state");setInterval(()=>safe("/api/state"),1000);
 </script></body></html>

@@ -20,28 +20,41 @@ func parserFor(vid, pid uint32) *hidParser {
 	return nil
 }
 
+func d0(d []byte) byte {
+	if len(d) == 0 {
+		return 0
+	}
+	return d[0]
+}
+
+// Só os relatórios completos chegam sem parar; os simples do Bluetooth podem
+// vir apenas quando algo muda, então o silêncio neles não quer dizer nada.
 func (h *hidParser) parse(d []byte) (Pad, bool) {
 	if h.kind == "switch" {
-		return h.parseSwitch(d)
+		p, ok := h.parseSwitch(d)
+		p.stream = d0(d) == 0x30
+		return p, ok
 	}
 	if len(d) < 10 {
 		return Pad{}, false
 	}
 	switch {
 	case d[0] == 0x01 && h.kind == "ps5" && len(d) == 64: // USB
-		return sony(h.kind, d[1:5], d[5], d[6], d[8:11]), true
+		return streaming(sony(h.kind, d[1:5], d[5], d[6], d[8:11])), true
 	case d[0] == 0x31 && h.kind == "ps5" && len(d) >= 12: // Bluetooth completo
-		return sony(h.kind, d[2:6], d[6], d[7], d[9:12]), true
+		return streaming(sony(h.kind, d[2:6], d[6], d[7], d[9:12])), true
 	case d[0] >= 0x11 && d[0] <= 0x19 && h.kind == "ps4" && len(d) >= 12: // Bluetooth completo
 		if d[1]&0x80 == 0 { // pacote sem dados de botões (áudio)
 			return Pad{}, false
 		}
-		return sony(h.kind, d[3:7], d[10], d[11], d[7:10]), true
+		return streaming(sony(h.kind, d[3:7], d[10], d[11], d[7:10])), true
 	case d[0] == 0x01: // DS4 USB, ou qualquer um em Bluetooth simples
 		return sony(h.kind, d[1:5], d[8], d[9], d[5:8]), true
 	}
 	return Pad{}, false
 }
+
+func streaming(p Pad) Pad { p.stream = true; return p }
 
 // Hat 0..7 no sentido horário a partir de cima; 8+ = solto.
 func hat(v byte) uint32 {

@@ -36,6 +36,9 @@ SENHAS
  não use em rede pública.
 
 CONTROLES
+ O desenho some quando nenhum controle está ligado e volta ao ligar. Para
+ mostrá-lo sempre (por exemplo, para posicionar no OBS), desmarque "Esconder o
+ controle quando estiver desligado" no painel.
  Xbox e compatíveis (XInput), PS5 (DualSense), PS4 (DualShock 4), Switch Pro.
  Joy-Con avulso e Switch 2 Pro não são lidos diretamente.
  Se um programa como o DS4Windows transformar seu controle em Xbox, escolha o

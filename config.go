@@ -20,12 +20,14 @@ type Config struct {
 	MouseCol string `json:"mouseColor"`
 	Theme    string `json:"theme"` // escuro, claro, vidro
 	Accent   string `json:"accent"`
-	Delay    int    `json:"delay"` // ms, para casar com a placa de captura
+	PadHide  bool   `json:"padHide"` // some com o desenho quando não há controle ligado
+	LastPad  string `json:"lastPad"` // último controle detectado, para o modo automático
+	Delay    int    `json:"delay"`   // ms, para casar com a placa de captura
 }
 
 func defaultConfig() Config {
 	return Config{Port: 7331, Token: newToken(), Keyboard: true, Mouse: true, Pad: true,
-		Layout: "esquerda", Skin: "auto", Shell: "original", MouseCol: "cinza", Theme: "escuro", Accent: "#22d3ee"}
+		Layout: "esquerda", Skin: "auto", PadHide: true, LastPad: "xbox", Shell: "original", MouseCol: "cinza", Theme: "escuro", Accent: "#22d3ee"}
 }
 
 // Token curto porque será digitado à mão no outro PC; sem 0/o/1/l/i.
@@ -62,6 +64,11 @@ func (c Config) sane() Config {
 	case "auto", "xbox", "ps5", "switch":
 	default:
 		c.Skin = d.Skin
+	}
+	switch c.LastPad {
+	case "xbox", "ps4", "ps5", "switch":
+	default:
+		c.LastPad = d.LastPad
 	}
 	if c.Shell != "preto" && c.Shell != "branco" {
 		c.Shell = d.Shell

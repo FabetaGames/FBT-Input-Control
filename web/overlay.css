@@ -24,3 +24,4 @@ svg{display:block;overflow:visible}
 .st.on ellipse,.st.on path:first-child{fill:var(--on)!important}
 .press{fill:transparent;transition:fill .12s}.press.on{transition:none}
 .aimtrack{stroke:var(--on);opacity:.18}.aimarc{stroke:var(--on)}.aimtip{fill:var(--on);stroke:var(--on)}.aimcap{fill:var(--on)}.st.on>.aimcap{fill:var(--onink)!important}
+#pad{transition:opacity .4s}#pad.gone{opacity:0}

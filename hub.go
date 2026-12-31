@@ -53,6 +53,8 @@ type Pad struct {
 	RY   float64 `json:"ry"`
 	LT   float64 `json:"lt"` // 0..1
 	RT   float64 `json:"rt"`
+
+	stream bool // envia relatórios sem parar; se silenciar, desligou
 }
 
 type press struct {
@@ -62,8 +64,10 @@ type press struct {
 
 type padState struct {
 	pad    Pad
-	ref    Pad // último estado considerado "atividade"
-	active time.Time
+	ref    Pad       // último estado considerado "atividade"
+	since  time.Time // quando conectou
+	seen   time.Time // último relatório
+	active time.Time // último uso de verdade; zero = nunca
 	taps   [padBits]time.Time
 }
 
@@ -77,6 +81,9 @@ type Hub struct {
 	pads    map[string]*padState
 	lastKey time.Time
 	lastMou time.Time
+
+	nativeUse  time.Time // último uso de um controle PS/Switch
+	nativeGone time.Time // quando o último PS/Switch desligou
 }
 
 func newHub(c Config) *Hub {
@@ -144,7 +151,7 @@ func (h *Hub) SetPad(id string, p Pad) {
 	now := time.Now()
 	s := h.pads[id]
 	if s == nil {
-		s = &padState{ref: p, active: now}
+		s = &padState{ref: p, since: now}
 		h.pads[id] = s
 	}
 	for i := range padBits {
@@ -156,42 +163,76 @@ func (h *Hub) SetPad(id string, p Pad) {
 	r := s.ref
 	if p.B != r.B || far(p.LX, r.LX) || far(p.LY, r.LY) || far(p.RX, r.RX) || far(p.RY, r.RY) || far(p.LT, r.LT) || far(p.RT, r.RT) {
 		s.ref, s.active = p, now
+		if p.Kind != "xbox" {
+			h.nativeUse = now
+		}
 	}
-	s.pad = p
+	s.pad, s.seen = p, now
 }
 
 func (h *Hub) RemovePad(id string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.dropPad(id, time.Now())
+}
+
+func (h *Hub) dropPad(id string, now time.Time) {
+	if s := h.pads[id]; s != nil && s.pad.Kind != "xbox" {
+		h.nativeGone = now
+	}
 	delete(h.pads, id)
 }
 
-// currentPad escolhe o controle em uso. O Steam cria um "Xbox virtual" para
-// controles PS/Switch; se os dois mexem juntos, vale o verdadeiro.
-func (h *Hub) currentPad() *padState {
-	var best *padState
-	score := func(s *padState) time.Time {
-		if s.pad.Kind != "xbox" {
-			return s.active.Add(1500 * time.Millisecond)
+// dropSilent cobre o Bluetooth que cai sem o Windows avisar.
+func (h *Hub) dropSilent(now time.Time) {
+	for id, s := range h.pads {
+		if s.pad.stream && now.Sub(s.seen) > 3*time.Second {
+			h.dropPad(id, now)
 		}
-		return s.active
+	}
+}
+
+// currentPad escolhe o controle em uso. O Steam e o DS4Windows criam um "Xbox
+// virtual" que repete o controle PS/Switch e pode sobrar por um tempo depois que
+// ele desliga. Por isso um Xbox só assume se for usado sozinho, ou se tiver sido
+// ligado depois que o outro saiu.
+func (h *Hub) currentPad(now time.Time) *padState {
+	const echo = 1500 * time.Millisecond
+	h.dropSilent(now)
+	var native, xbox *padState
+	recent := func(s *padState) time.Time {
+		if s.active.After(s.since) {
+			return s.active
+		}
+		return s.since
 	}
 	for _, s := range h.pads {
-		if best == nil || score(s).After(score(best)) {
-			best = s
+		best := &xbox
+		if s.pad.Kind != "xbox" {
+			best = &native
+		}
+		if *best == nil || recent(s).After(recent(*best)) {
+			*best = s
 		}
 	}
-	return best
+	if xbox != nil {
+		alone := xbox.active.After(h.nativeUse.Add(echo))
+		if alone || native == nil && xbox.since.After(h.nativeGone) {
+			return xbox
+		}
+	}
+	return native
 }
 
 type Frame struct {
-	Keys   []int `json:"k"`
-	Mouse  []int `json:"m"`
-	X      int64 `json:"x"`
-	Y      int64 `json:"y"`
-	Wheel  int64 `json:"w"`
-	Pad    *Pad  `json:"p,omitempty"`
-	Paused bool  `json:"z,omitempty"`
+	Keys   []int  `json:"k"`
+	Mouse  []int  `json:"m"`
+	X      int64  `json:"x"`
+	Y      int64  `json:"y"`
+	Wheel  int64  `json:"w"`
+	Pad    *Pad   `json:"p,omitempty"`
+	Kind   string `json:"n,omitempty"` // modelo do último controle usado
+	Paused bool   `json:"z,omitempty"`
 }
 
 func round2(v float64) float64 { return math.Round(v*100) / 100 }
@@ -226,7 +267,14 @@ func (h *Hub) Frame(view string) Frame {
 	if mouse {
 		f.X, f.Y, f.Wheel = h.mx, h.my, h.wheel
 	}
-	if s := h.currentPad(); pad && s != nil {
+	s := h.currentPad(now)
+	if s != nil {
+		h.cfg.LastPad = s.pad.Kind
+	}
+	if pad {
+		f.Kind = h.cfg.LastPad
+	}
+	if pad && s != nil {
 		p := s.pad
 		for i := range padBits {
 			if now.Before(s.taps[i]) {
@@ -260,6 +308,7 @@ type Look struct {
 	Layout   string `json:"layout"`
 	Skin     string `json:"skin"`
 	Shell    string `json:"shell"`
+	PadHide  bool   `json:"padHide"`
 	MouseCol string `json:"mouseColor"`
 	Theme    string `json:"theme"`
 	Accent   string `json:"accent"`
@@ -271,7 +320,7 @@ func (h *Hub) Look(view string) Look {
 	defer h.mu.Unlock()
 	kb, m, p := h.shows(view)
 	c := h.cfg
-	return Look{kb, m, p, c.Layout, c.Skin, c.Shell, c.MouseCol, c.Theme, c.Accent, c.Delay}
+	return Look{kb, m, p, c.Layout, c.Skin, c.Shell, c.PadHide, c.MouseCol, c.Theme, c.Accent, c.Delay}
 }
 
 func (h *Hub) Config() Config {
@@ -283,6 +332,7 @@ func (h *Hub) Config() Config {
 func (h *Hub) SetConfig(c Config) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	c.LastPad = h.cfg.LastPad
 	h.cfg = c
 }
 
@@ -304,6 +354,7 @@ func (h *Hub) Status() Status {
 	defer h.mu.Unlock()
 	s := Status{Paused: h.paused, Pads: []string{},
 		Keyboard: time.Since(h.lastKey) < 3*time.Second, Mouse: time.Since(h.lastMou) < 3*time.Second}
+	h.dropSilent(time.Now())
 	for _, p := range h.pads {
 		s.Pads = append(s.Pads, p.pad.Kind)
 	}

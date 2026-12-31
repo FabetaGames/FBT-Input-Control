@@ -107,14 +107,50 @@ func TestHub(t *testing.T) {
 	}
 }
 
-func TestSteamVirtualPad(t *testing.T) {
+func TestPadSelection(t *testing.T) {
 	h := newHub(defaultConfig())
-	for _, b := range []uint32{0, bSouth} {
-		h.SetPad("hid1", Pad{Kind: "ps5", B: b})
-		h.SetPad("x0", Pad{Kind: "xbox", B: b})
+	kind := func() string {
+		if p := h.Frame("").Pad; p != nil {
+			return p.Kind
+		}
+		return ""
 	}
-	if k := h.Frame("").Pad.Kind; k != "ps5" {
-		t.Errorf("escolheu %s", k)
+	want := func(step, pad, last string) {
+		t.Helper()
+		if k := kind(); k != pad || h.Frame("").Kind != last {
+			t.Errorf("%s: controle=%q último=%q; quero %q e %q", step, k, h.Frame("").Kind, pad, last)
+		}
+	}
+	want("nada ligado", "", "xbox")
+	h.SetPad("hid1", Pad{Kind: "ps5"})
+	h.SetPad("x0", Pad{Kind: "xbox"}) // virtual do Steam, criado depois
+	want("ligou o PS5", "ps5", "ps5")
+	h.SetPad("hid1", Pad{Kind: "ps5", B: bSouth})
+	h.SetPad("x0", Pad{Kind: "xbox", B: bSouth})
+	want("uso repetido pelo virtual", "ps5", "ps5")
+	h.RemovePad("hid1")
+	want("PS5 desligou, virtual sobrou", "", "ps5")
+	h.Key(0x11, true)
+	want("clicou no teclado", "", "ps5")
+	h.RemovePad("x0")
+	want("tudo desligado", "", "ps5")
+	h.SetPad("x0", Pad{Kind: "xbox"})
+	want("ligou um Xbox de verdade", "xbox", "xbox")
+	h.RemovePad("x0")
+	h.SetPad("hid2", Pad{Kind: "switch", stream: true})
+	want("ligou o Switch", "switch", "switch")
+	h.pads["hid2"].seen = time.Now().Add(-4 * time.Second)
+	want("Bluetooth caiu sem aviso", "", "switch")
+}
+
+func TestXboxTakesOver(t *testing.T) {
+	h := newHub(defaultConfig())
+	h.SetPad("hid1", Pad{Kind: "ps5"})
+	h.SetPad("x0", Pad{Kind: "xbox"})
+	h.nativeUse = time.Now().Add(-5 * time.Second)
+	h.SetPad("x0", Pad{Kind: "xbox", B: bSouth})
+	if p := h.Frame("").Pad; p == nil || p.Kind != "xbox" {
+		t.Errorf("Xbox usado sozinho não assumiu: %+v", p)
 	}
 }
 

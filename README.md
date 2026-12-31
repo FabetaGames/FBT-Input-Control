@@ -23,6 +23,7 @@ Para posicionar cada peça separadamente, use uma fonte por endereço, com `/tec
 - Teclado: WASD, metade esquerda ou completo (ABNT2 e US)
 - Mouse: botões, laterais, roda e direção do movimento, em cinza, preto ou branco
 - Controles: Xbox, PS5 e Switch Pro, com detecção automática (o PS4 usa o desenho do PS5)
+- O controle some da tela quando está desligado (opcional)
 - Analógicos com seta de direção e gatilhos proporcionais à força
 - Cor, tema e atraso ajustável para casar com a placa de captura
 

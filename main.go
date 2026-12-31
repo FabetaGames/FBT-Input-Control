@@ -48,7 +48,11 @@ func main() {
 	} else if err := startCapture(hub); err != nil {
 		fail("%v", err)
 	}
-	srv := &http.Server{Handler: newServer(hub, path).Handler(), ReadHeaderTimeout: 5 * time.Second}
+	server := newServer(hub, path)
+	if !*demo {
+		go server.rememberPad()
+	}
+	srv := &http.Server{Handler: server.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	go func() { fail("O servidor parou: %v", srv.Serve(ln)) }()
 
 	if first && !*noBrowser {

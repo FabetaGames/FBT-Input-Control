@@ -131,7 +131,7 @@ func (s *Server) setConfig(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "configuração inválida", http.StatusBadRequest)
 		return
 	}
-	c.Port, c.Token = old.Port, old.Token
+	c.Port, c.Token, c.LastPad = old.Port, old.Token, old.LastPad
 	c = c.sane()
 	s.hub.SetConfig(c)
 	if err := saveConfig(s.path, c); err != nil {
@@ -139,6 +139,19 @@ func (s *Server) setConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.state(w, r)
+}
+
+// rememberPad guarda em disco o último modelo de controle, para o automático
+// acertar o desenho mesmo depois de reiniciar.
+func (s *Server) rememberPad() {
+	saved := s.hub.Config().LastPad
+	for range time.Tick(5 * time.Second) {
+		s.saveMu.Lock()
+		if c := s.hub.Config(); c.LastPad != saved && saveConfig(s.path, c) == nil {
+			saved = c.LastPad
+		}
+		s.saveMu.Unlock()
+	}
 }
 
 // events transmite os estados por Server-Sent Events, só quando algo muda.

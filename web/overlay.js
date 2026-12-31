@@ -126,9 +126,10 @@ function addAim(id) {
   for (const [k, v] of Object.entries({ id: id + "cap", class: "aimcap", cx: b.x + b.width / 2, cy: b.y + b.height / 2 + (b.height - b.width) / 4, r: b.width * .2, opacity: 0 })) cap.setAttribute(k, v);
   s.append(cap);
 }
-let lastKind = "xbox";
+let lastKind = "xbox", pausedNow = false;
 function drawPad(p) {
-  if (p) lastKind = p.t === "ps4" ? "ps5" : p.t;
+  if (!look.padHide || p) $("pad").classList.remove("gone");
+  else if (!pausedNow) $("pad").classList.add("gone");             // some sem mexer no resto da cena; pausa não conta
   const name = padFile(look.skin !== "auto" ? look.skin : lastKind);
   if (builtPad !== name) { buildPad(name); if (!builtPad) return; }
   p = p || idle;
@@ -168,6 +169,8 @@ function draw(f) {
     }
     prev = f;
   }
+  pausedNow = !!f.z;
+  if (f.n) lastKind = f.n === "ps4" ? "ps5" : f.n;
   if (look.pad) drawPad(lastPad = f.p);
 }
 function setLook(l) {
