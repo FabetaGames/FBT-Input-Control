@@ -66,7 +66,8 @@ ANTI-CHEAT
  injeção e sem tocar no jogo. Mesmo assim, nenhum anti-cheat o aprovou
  oficialmente; confira as regras do seu jogo se houver campeonato envolvido.
 
-COMPILAR (opcional, com Go instalado): build.bat
+CÓDIGO E NOVAS VERSÕES
+ https://github.com/FabetaGames/FBT-Input-Control (licença MIT)
 
 CRÉDITOS
  Desenhos dos controles baseados no Gamepad Asset Pack, de Al. Lopez (AL2009man),

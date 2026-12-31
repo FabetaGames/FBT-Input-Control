@@ -6,7 +6,7 @@ Mostra na live o teclado, o mouse e o controle do **PC de jogos** no OBS do **PC
 
 ## Baixar
 
-**[FBT-Input-Control.zip](download/FBT-Input-Control.zip)** (Windows 10/11, 64 bits). No PC de stream não se instala nada.
+**[FBT-Input-Control.zip](https://github.com/FabetaGames/FBT-Input-Control/releases/latest/download/FBT-Input-Control.zip)** (Windows 10/11, 64 bits). Outras versões em [Releases](https://github.com/FabetaGames/FBT-Input-Control/releases). No PC de stream não se instala nada.
 
 ## Como usar
 
@@ -39,9 +39,15 @@ Problemas comuns estão no [LEIA-ME.txt](LEIA-ME.txt).
 
 Teclado, mouse, pausa e bandeja foram testados no Wine. A leitura dos controles só foi testada com dados simulados. O programa usa Raw Input e XInput, sem hooks nem injeção, mas nenhum anti-cheat o aprovou oficialmente.
 
-## Compilar
+## Desenvolvimento
 
-Com o [Go](https://go.dev/dl/) 1.24 ou mais novo, rode `build.bat`. Testes: `go test .`
+Para usar, baixe o zip pronto; não é preciso compilar. Para publicar uma versão, atualize o `NOTAS.md` e envie uma tag `vX.Y.Z`: o GitHub testa, compila e publica o zip sozinho.
+
+Para compilar à mão, com o [Go](https://go.dev/dl/) 1.24 ou mais novo, no Windows:
+
+```
+go build -ldflags "-H windowsgui" -o "FBT Input Control.exe" .
+```
 
 - `web/`: animação e painel
 - `tools/gerar-controles.js`: gera `web/pads/` a partir de `arte-original/` (precisa de Node e Playwright)
@@ -50,3 +56,7 @@ Com o [Go](https://go.dev/dl/) 1.24 ou mais novo, rode `build.bat`. Testes: `go 
 ## Créditos
 
 Desenhos dos controles baseados no [Gamepad Asset Pack](https://github.com/AL2009man/Gamepad-Asset-Pack), de Al. Lopez, [licença MIT](tools/LICENSE-Gamepad-Asset-Pack.txt). Xbox, PlayStation e Nintendo Switch são marcas de seus donos; este projeto não tem ligação com eles.
+
+## Licença
+
+[MIT](LICENSE)

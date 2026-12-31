@@ -1,0 +1,38 @@
+name: Release
+
+# Publica uma versão sempre que uma tag vX.Y.Z é enviada.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: false
+      - name: Testar
+        run: go vet . && GOOS=windows go vet . && go test .
+      - name: Compilar
+        run: |
+          v="${GITHUB_REF_NAME#v}.0"
+          go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --out rsrc --arch amd64 --file-version "$v" --product-version "$v"
+          mkdir dist
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o "dist/FBT Input Control.exe" .
+          cp LEIA-ME.txt dist/
+          cp LICENSE dist/LICENCA.txt
+          cp tools/LICENSE-Gamepad-Asset-Pack.txt dist/LICENCA-CONTROLES.txt
+          (cd dist && zip ../FBT-Input-Control.zip *)
+          sha256sum FBT-Input-Control.zip > FBT-Input-Control.zip.sha256
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" FBT-Input-Control.zip FBT-Input-Control.zip.sha256 \
+            --verify-tag --title "FBT Input Control $GITHUB_REF_NAME" --notes-file NOTAS.md
